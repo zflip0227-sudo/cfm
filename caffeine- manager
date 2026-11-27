@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>카페인 매니저 | 스마트 각성 & 수면 관리</title>
+  <!-- Tailwind CSS & 다크모드 클래스 설정 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- Pretendard 폰트 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif; }
+  </style>
+  <!-- 화면 깜빡임 방지를 위한 초기 다크모드 적용 -->
+  <script>
+    if (localStorage.getItem('cm_theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-screen pb-16 transition-colors duration-200">
+
+  <!-- 체험 모드 안내 배너 -->
+  <div id="demoBanner" class="hidden bg-amber-100 dark:bg-amber-900/40 border-b border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs sm:text-sm px-4 py-2 text-center">
+    현재 <strong>로컬 체험 모드</strong>입니다. 코드 상단에 Firebase 설정 키를 입력하면 구글 로그인과 클라우드 저장이 활성화됩니다.
+  </div>
+
+  <!-- 상단 네비게이션 -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-20 transition-colors">
+    <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">☕</span>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 dark:text-white leading-tight">카페인 매니저</h1>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">반감기 기반 각성·수면 & 시험기간 리포트</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <!-- 다크모드 토글 버튼 -->
+        <button id="themeToggleBtn" title="다크모드 전환" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm transition">
+          <span id="themeIcon">🌙</span>
+        </button>
+
+        <!-- 로그인 / 유저 정보 영역 -->
+        <div id="authSection">
+          <button id="loginBtn" class="flex items-center gap-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold px-3 py-2 rounded-xl shadow-sm transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"/>
+              <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span class="hidden sm:inline">Google</span> 로그인
+          </button>
+
+          <div id="userInfo" class="hidden flex items-center gap-2">
+            <img id="userPhoto" src="" alt="프로필" class="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700" />
+            <span id="userName" class="text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 hidden sm:inline"></span>
+            <button id="logoutBtn" class="text-xs text-slate-500 dark:text-slate-400 hover:text-rose-500 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700">로그아웃</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-4 mt-5 space-y-5">
+
+    <!-- 1. 핵심 상태 요약 카드 -->
+    <section class="grid grid-cols-2 gap-3">
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">현재 체내 잔존 카페인</p>
+        <div class="mt-1 flex items-baseline gap-1">
+          <span id="currentCaffeine" class="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">0</span>
+          <span class="text-sm font-medium text-slate-400">mg</span>
+        </div>
+        <p id="awakeDurationDisplay" class="mt-2 text-xs bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 inline-block px-2 py-0.5 rounded-md font-medium">
+          각성 상태 안정
+        </p>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+        <p class="text-xs font-medium text-slate-500 dark:text-slate-400">추천 취침 가능 시간</p>
+        <div id="sleepTimeDisplay" class="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white leading-tight">
+          지금 취침 가능
+        </div>
+        <p class="mt-2 text-[11px] text-slate-400">체내 50mg 이하 기준</p>
+      </div>
+    </section>
+
+    <!-- 2. 오늘 섭취량 & 청소년 권고량 게이지 -->
+    <section class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">오늘의 카페인 섭취량</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">식약처 청소년 권고량: 체중(kg) × 2.5mg</p>
+        </div>
+        <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-2.5 py-1 rounded-lg">
+          <label for="weightInput" class="text-xs text-slate-600 dark:text-slate-300 font-medium">내 체중</label>
+          <input id="weightInput" type="number" min="30" max="150" value="60" class="w-12 text-center text-xs font-bold bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded py-0.5 focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          <span class="text-xs text-slate-500 dark:text-slate-400">kg</span>
+          <button id="saveWeightBtn" class="text-xs bg-slate-800 dark:bg-indigo-600 text-white px-2 py-0.5 rounded hover:bg-slate-700 dark:hover:bg-indigo-500">저장</button>
+        </div>
+      </div>
+
+      <div class="flex items-end justify-between mb-1.5">
+        <div class="text-sm font-bold">
+          <span id="todayTotal" class="text-xl text-slate-900 dark:text-white">0</span>
+          <span class="text-slate-400 font-normal"> / <span id="dailyLimit">150</span> mg</span>
+        </div>
+        <span id="limitStatusBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">안전 (0%)</span>
+      </div>
+
+      <div class="w-full bg-slate-100 dark:bg-slate-800 h-3 rounded-full overflow-hidden">
+        <div id="limitBar" class="bg-emerald-500 h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <!-- 3. 음료 기록 추가 폼 -->
+    <section class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+      <h2 class="text-sm font-bold text-slate-900 dark:text-white mb-3">마신 음료 기록하기</h2>
+      <form id="addDrinkForm" class="space-y-3">
+        <div>
+          <label for="drinkSelect" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">음료 선택 (매점·편의점·카페 22종)</label>
+          <select id="drinkSelect" class="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </select>
+        </div>
+
+        <!-- 선택된 음료 성분 미리보기 -->
+        <div id="drinkInfoCard" class="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-3 text-xs space-y-1.5">
+          <div class="flex justify-between font-semibold text-slate-700 dark:text-slate-300">
+            <span>카페인: <strong id="infoCaffeine" class="text-indigo-600 dark:text-indigo-400">0mg</strong></span>
+            <span>당류: <strong id="infoSugar" class="text-slate-900 dark:text-white">0g</strong></span>
+            <span>타우린: <strong id="infoTaurine" class="text-slate-900 dark:text-white">0mg</strong></span>
+          </div>
+          <p id="infoDesc" class="text-slate-500 dark:text-slate-400 text-[11px]"></p>
+        </div>
+
+        <!-- 직접 입력 영역 -->
+        <div id="customDrinkBox" class="hidden grid grid-cols-2 gap-2 bg-indigo-50/50 dark:bg-indigo-950/30 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900">
+          <div class="col-span-2">
+            <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">음료 이름</label>
+            <input id="customName" type="text" placeholder="예: 학교 자판기 캔커피" class="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">카페인 (mg) *</label>
+            <input id="customCaffeine" type="number" min="0" max="1000" placeholder="100" class="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">당류 (g)</label>
+            <input id="customSugar" type="number" min="0" max="200" placeholder="0" class="w-full bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-sm" />
+          </div>
+        </div>
+
+        <div>
+          <label for="drinkTimeInput" class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">섭취 시간</label>
+          <input id="drinkTimeInput" type="datetime-local" required class="w-full bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-sm transition text-sm">
+          + 기록 추가하기
+        </button>
+      </form>
+    </section>
+
+    <!-- 4. 실시간 카페인 반감기 예측 그래프 -->
+    <section class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+      <div class="mb-3">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">시간대별 체내 카페인 변화 (반감기 5시간)</h2>
+        <p class="text-[11px] text-slate-400">공식: C(t) = C₀ × (1/2)^(t/5) · 섭취 후 30~60분 내 효과 정점</p>
+      </div>
+      <div class="h-56 w-full">
+        <canvas id="caffeineChart"></canvas>
+      </div>
+    </section>
+
+    <!-- 5. [NEW] 시험 기간용 최근 7일 누적 리포트 -->
+    <section class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">📊 최근 7일 카페인 누적 리포트</h2>
+          <p class="text-[11px] text-slate-400">시험 기간 과다 섭취 및 수면 부채 패턴을 점검하세요</p>
+        </div>
+      </div>
+
+      <!-- 7일 핵심 지표 3칸 -->
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div class="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">7일 총 섭취</p>
+          <p class="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white mt-0.5"><span id="weekTotal">0</span><span class="text-xs font-normal text-slate-400">mg</span></p>
+        </div>
+        <div class="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">일평균 섭취</p>
+          <p class="text-base sm:text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5"><span id="weekAvg">0</span><span class="text-xs font-normal text-slate-400">mg</span></p>
+        </div>
+        <div class="bg-slate-50 dark:bg-slate-800/70 p-3 rounded-xl">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">권고량 초과일</p>
+          <p class="text-base sm:text-lg font-extrabold text-rose-500 mt-0.5"><span id="weekOverDays">0</span><span class="text-xs font-normal text-slate-400">일 / 7일</span></p>
+        </div>
+      </div>
+
+      <!-- 7일 막대 그래프 -->
+      <div class="h-48 w-full">
+        <canvas id="weeklyChart"></canvas>
+      </div>
+
+      <!-- 최다 섭취 음료 & 자동 피드백 배너 -->
+      <div id="weeklyFeedbackBox" class="bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-900 rounded-xl p-3 text-xs space-y-1">
+        <p class="font-bold text-indigo-800 dark:text-indigo-300" id="weeklyFeedbackTitle">💡 주간 리포트 분석</p>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed" id="weeklyFeedbackDesc">최근 7일간의 기록이 쌓이면 개인별 섭취 습관과 최다 섭취 음료를 분석해 드립니다.</p>
+      </div>
+    </section>
+
+    <!-- 6. 최근 섭취 기록 리스트 -->
+    <section class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-bold text-slate-900 dark:text-white">최근 섭취 기록</h2>
+        <span class="text-[11px] text-slate-400">최근 7일 기록이 리포트에 반영됩니다</span>
+      </div>
+      <ul id="recordList" class="divide-y divide-slate-100 dark:divide-slate-800"></ul>
+      <p id="emptyRecordMsg" class="text-center text-xs text-slate-400 py-6">
+        아직 기록된 음료가 없습니다. 위에서 마신 음료를 추가해 보세요!
+      </p>
+    </section>
+
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc, collection, addDoc, getDocs, deleteDoc, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // [설정 영역] Firebase 콘솔에서 발급받은 본인 프로젝트 키를 아래에 붙여 넣으세요!
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+    // =========================================================================
+
+    // 1. 학교 매점 · 편의점 · 카페 음료 DB (총 22종)
+    const DRINKS_DB = [
+      // 학교 매점 / 자판기 인기 음료
+      { id: "letsbe", category: "학교 매점 / 자판기", name: "레쓰비 마일드 (175ml)", caffeine: 74, sugar: 19, taurine: 0, desc: "매점·자판기 대표 캔커피. 용량 대비 당류 비율이 높은 편" },
+      { id: "cantata_latte", category: "학교 매점 / 자판기", name: "칸타타 프리미엄 라떼 (275ml)", caffeine: 112, sugar: 22, taurine: 0, desc: "부드럽지만 카페인이 100mg을 넘으므로 오후 늦게는 주의" },
+      { id: "tejava", category: "학교 매점 / 자판기", name: "데자와 밀크티 (240ml)", caffeine: 62, sugar: 19, taurine: 0, desc: "홍차 추출물 기반 밀크티. 캔커피보다 카페인이 살짝 낮음" },
+      { id: "ceylontea", category: "학교 매점 / 자판기", name: "실론티 레몬 (240ml)", caffeine: 18, sugar: 20, taurine: 0, desc: "홍차 음료로 소량의 카페인 함유. 가벼운 각성 수준" },
+      { id: "lipton_peach", category: "학교 매점 / 자판기", name: "립톤 아이스티 복숭아 (355ml)", caffeine: 15, sugar: 30, taurine: 0, desc: "카페인은 매우 적으나 당류가 30g으로 높은 편" },
+      { id: "chocoemon", category: "학교 매점 / 자판기", name: "초코에몽 초코우유 (190ml)", caffeine: 12, sugar: 20, taurine: 0, desc: "코코아 분말에 소량의 카페인과 테오브로민 함유" },
+      { id: "coke_zero", category: "학교 매점 / 자판기", name: "코카콜라 제로 (355ml)", caffeine: 34, sugar: 0, taurine: 0, desc: "무설탕이지만 일반 콜라와 동일하게 34mg의 카페인 함유" },
+      { id: "coke", category: "학교 매점 / 자판기", name: "코카콜라 오리지널 (355ml)", caffeine: 34, sugar: 38, taurine: 0, desc: "커피보다 카페인은 적지만 저녁에 마시면 수면에 미세한 영향 가능" },
+
+      // 에너지 드링크
+      { id: "monster_ultra", category: "에너지 드링크", name: "몬스터 에너지 울트라 (355ml)", caffeine: 100, sugar: 0, taurine: 1000, desc: "무설탕 에너지 드링크. 비타민 B군 및 타우린 1000mg 함유" },
+      { id: "monster_orig", category: "에너지 드링크", name: "몬스터 에너지 오리지널 (355ml)", caffeine: 100, sugar: 39, taurine: 1000, desc: "높은 당류(39g)로 혈당 스파이크 후 빠른 피로감(슈가 크래시) 주의" },
+      { id: "monster_punch", category: "에너지 드링크", name: "몬스터 파이프라인 펀치 (355ml)", caffeine: 100, sugar: 37, taurine: 1000, desc: "열대과일 맛으로 마시기 쉽지만 당류와 카페인 모두 높음" },
+      { id: "hotsix_king", category: "에너지 드링크", name: "핫식스 더킹 파워/포스 (355ml)", caffeine: 100, sugar: 38, taurine: 1000, desc: "과라나 추출물과 타우린 1000mg 함유" },
+      { id: "hotsix_orig", category: "에너지 드링크", name: "핫식스 오리지널 (250ml)", caffeine: 60, sugar: 27, taurine: 1000, desc: "몬스터 대비 카페인은 60% 수준으로 부담이 덜한 편" },
+      { id: "redbull", category: "에너지 드링크", name: "레드불 에너지 드링크 (250ml)", caffeine: 62.5, sugar: 27, taurine: 1000, desc: "적당한 카페인과 타우린 1000mg 조합" },
+
+      // 편의점 커피 / 드링크
+      { id: "snoopy_coffee", category: "편의점 커피/드링크", name: "스누피 더진한 커피우유 (500ml)", caffeine: 237, sugar: 42, taurine: 0, desc: "⚠️ 고카페인 주의! 1팩만으로 청소년 하루 권고량을 크게 초과함" },
+      { id: "georgia_black", category: "편의점 커피/드링크", name: "조지아 크래프트 블랙 (470ml)", caffeine: 190, sugar: 0, taurine: 0, desc: "무당 블랙커피이지만 대용량이라 카페인 함량이 높은 편" },
+      { id: "bacchus", category: "편의점 커피/드링크", name: "박카스 F (120ml)", caffeine: 30, sugar: 10, taurine: 1000, desc: "카페인 함량은 낮고 피로 회복 성분인 타우린이 주성분" },
+
+      // 카페 커피
+      { id: "mega_ame", category: "카페 커피", name: "메가커피 아메리카노 ICE (600ml)", caffeine: 191, sugar: 0, taurine: 0, desc: "대용량 투샷 기준. 오후 3시 이후 섭취 시 밤샘 각성 위험" },
+      { id: "compose_ame", category: "카페 커피", name: "컴포즈커피 아메리카노 ICE (591ml)", caffeine: 156, sugar: 0, taurine: 0, desc: "청소년 60kg 기준 하루 권고량(150mg)에 딱 걸치는 수준" },
+      { id: "paik_ame", category: "카페 커피", name: "빽다방 앗!메리카노 ICE (625ml)", caffeine: 237, sugar: 0, taurine: 0, desc: "⚠️ 고카페인 주의! 심장 두근거림·손떨림 유발 가능" },
+      { id: "paik_wonjo", category: "카페 커피", name: "빽다방 원조커피 ICE (625ml)", caffeine: 317, sugar: 55, taurine: 0, desc: "🚨 초고카페인(317mg)! 시험 기간에도 하루 반 잔 이하 권장" },
+      { id: "sbux_ame", category: "카페 커피", name: "스타벅스 아메리카노 Tall (355ml)", caffeine: 150, sugar: 0, taurine: 0, desc: "표준 투샷 에스프레소 기준 150mg 함유" }
+    ];
+
+    const HALF_LIFE_HOURS = 5;
+    const SLEEP_THRESHOLD_MG = 50;
+
+    const isDemoMode = firebaseConfig.apiKey === "YOUR_API_KEY";
+    let auth = null, db = null, currentUser = null;
+    let userWeight = 60;
+    let records = [];
+    let chartInstance = null;
+    let weeklyChartInstance = null;
+
+    const el = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function getNowLocalInputStr() {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    }
+
+    // 다크모드 상태 확인 및 전환
+    function isDarkMode() {
+      return document.documentElement.classList.contains("dark");
+    }
+
+    function updateThemeIcon() {
+      el("themeIcon").textContent = isDarkMode() ? "☀️" : "🌙";
+    }
+
+    el("themeToggleBtn").addEventListener("click", () => {
+      document.documentElement.classList.toggle("dark");
+      localStorage.setItem("cm_theme", isDarkMode() ? "dark" : "light");
+      updateThemeIcon();
+      renderAll(); // 차트 색상도 다크모드에 맞게 다시 그리기
+    });
+
+    // [수학 모델] 특정 시점 체내 잔존 카페인 계산: C(t) = C0 * (0.5)^(t / 5)
+    function calcCaffeineAt(recordList, targetMs) {
+      return recordList.reduce((sum, rec) => {
+        const diffHours = (targetMs - rec.timestamp) / (1000 * 60 * 60);
+        if (diffHours < 0 || diffHours > 48) return sum;
+        return sum + rec.caffeine * Math.pow(0.5, diffHours / HALF_LIFE_HOURS);
+      }, 0);
+    }
+
+    // 취침 가능 시간 예측
+    function predictSleepTime(recordList) {
+      const now = Date.now();
+      const currentMg = calcCaffeineAt(recordList, now);
+      const hasFuture = recordList.some(r => r.timestamp > now);
+
+      if (currentMg <= SLEEP_THRESHOLD_MG && !hasFuture) {
+        return { text: "지금 취침 가능", hoursLeft: 0 };
+      }
+
+      for (let mins = 10; mins <= 48 * 60; mins += 10) {
+        const futureMs = now + mins * 60 * 1000;
+        const mg = calcCaffeineAt(recordList, futureMs);
+        const noMoreFuture = !recordList.some(r => r.timestamp > futureMs);
+        if (mg <= SLEEP_THRESHOLD_MG && noMoreFuture) {
+          const d = new Date(futureMs);
+          const today = new Date(now);
+          const isToday = d.getDate() === today.getDate() && d.getMonth() === today.getMonth();
+          const dayLabel = isToday ? "오늘" : "내일";
+          const hh = String(d.getHours()).padStart(2, '0');
+          const mm = String(d.getMinutes()).padStart(2, '0');
+          return { text: `${dayLabel} ${hh}:${mm}`, hoursLeft: mins / 60 };
+        }
+      }
+      return { text: "48시간 이후", hoursLeft: 48 };
+    }
+
+    function initDrinkSelect() {
+      const select = el("drinkSelect");
+      const categories = [...new Set(DRINKS_DB.map(d => d.category))];
+      categories.forEach(cat => {
+        const group = document.createElement("optgroup");
+        group.label = cat;
+        DRINKS_DB.filter(d => d.category === cat).forEach(drink => {
+          const opt = document.createElement("option");
+          opt.value = drink.id;
+          opt.textContent = `${drink.name} — ${drink.caffeine}mg`;
+          group.appendChild(opt);
+        });
+        select.appendChild(group);
+      });
+
+      const customOpt = document.createElement("option");
+      customOpt.value = "custom";
+      customOpt.textContent = "✏️ 직접 입력하기 (기타 음료)";
+      select.appendChild(customOpt);
+
+      select.addEventListener("change", updateSelectedDrinkPreview);
+      updateSelectedDrinkPreview();
+    }
+
+    function updateSelectedDrinkPreview() {
+      const val = el("drinkSelect").value;
+      if (val === "custom") {
+        el("drinkInfoCard").classList.add("hidden");
+        el("customDrinkBox").classList.remove("hidden");
+      } else {
+        el("drinkInfoCard").classList.remove("hidden");
+        el("customDrinkBox").classList.add("hidden");
+        const drink = DRINKS_DB.find(d => d.id === val);
+        el("infoCaffeine").textContent = `${drink.caffeine}mg`;
+        el("infoSugar").textContent = `${drink.sugar}g`;
+        el("infoTaurine").textContent = `${drink.taurine}mg`;
+        el("infoDesc").textContent = drink.desc;
+      }
+    }
+
+    // 전체 UI 렌더링
+    function renderAll() {
+      const now = Date.now();
+      const todayDateStr = new Date(now).toDateString();
+      const dailyLimit = Math.round(userWeight * 2.5);
+
+      // 1. 현재 잔존 카페인 & 취침 예측
+      const currentMg = calcCaffeineAt(records, now);
+      el("currentCaffeine").textContent = Math.round(currentMg);
+
+      const sleepInfo = predictSleepTime(records);
+      el("sleepTimeDisplay").textContent = sleepInfo.text;
+      if (sleepInfo.hoursLeft > 0) {
+        const h = Math.floor(sleepInfo.hoursLeft);
+        const m = Math.round((sleepInfo.hoursLeft - h) * 60);
+        el("awakeDurationDisplay").textContent = `약 ${h}시간 ${m}분 각성 유지`;
+      } else {
+        el("awakeDurationDisplay").textContent = "각성 영향 적음 (수면 가능)";
+      }
+
+      // 2. 오늘 섭취량 & 게이지
+      const todayTotal = records
+        .filter(r => new Date(r.timestamp).toDateString() === todayDateStr)
+        .reduce((sum, r) => sum + r.caffeine, 0);
+
+      const pct = dailyLimit > 0 ? Math.round((todayTotal / dailyLimit) * 100) : 0;
+      el("weightInput").value = userWeight;
+      el("todayTotal").textContent = Math.round(todayTotal);
+      el("dailyLimit").textContent = dailyLimit;
+
+      const bar = el("limitBar");
+      const badge = el("limitStatusBadge");
+      bar.style.width = `${Math.min(pct, 100)}%`;
+
+      if (pct >= 100) {
+        bar.className = "bg-rose-500 h-full rounded-full transition-all duration-500";
+        badge.className = "text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300";
+        badge.textContent = `권고량 초과! (${pct}%)`;
+      } else if (pct >= 70) {
+        bar.className = "bg-amber-500 h-full rounded-full transition-all duration-500";
+        badge.className = "text-xs font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300";
+        badge.textContent = `주의 (${pct}%)`;
+      } else {
+        bar.className = "bg-emerald-500 h-full rounded-full transition-all duration-500";
+        badge.className = "text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300";
+        badge.textContent = `안전 (${pct}%)`;
+      }
+
+      // 3. 실시간 반감기 그래프 & 7일 누적 리포트 렌더링
+      renderChart(now);
+      renderWeeklyReport(dailyLimit);
+
+      // 4. 최근 기록 리스트 (최대 30개 표시)
+      const list = el("recordList");
+      list.innerHTML = "";
+      if (records.length === 0) {
+        el("emptyRecordMsg").classList.remove("hidden");
+      } else {
+        el("emptyRecordMsg").classList.add("hidden");
+        records.slice(0, 30).forEach(rec => {
+          const d = new Date(rec.timestamp);
+          const timeStr = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+          const remainMg = Math.round(calcCaffeineAt([rec], now));
+
+          const li = document.createElement("li");
+          li.className = "py-3 flex items-center justify-between gap-2";
+          li.innerHTML = `
+            <div>
+              <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(rec.name)}</p>
+              <p class="text-xs text-slate-400">
+                ${timeStr} · 섭취 <strong class="text-slate-600 dark:text-slate-300">${rec.caffeine}mg</strong>
+                ${rec.sugar ? `· 당류 ${rec.sugar}g` : ''}
+                ${remainMg > 0 ? `· <span class="text-indigo-600 dark:text-indigo-400 font-medium">현재 ${remainMg}mg 잔존</span>` : '· 분해 완료'}
+              </p>
+            </div>
+            <button data-id="${rec.id}" class="delete-btn text-xs text-slate-400 hover:text-rose-500 px-2 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/50 transition">삭제</button>
+          `;
+          list.appendChild(li);
+        });
+
+        document.querySelectorAll(".delete-btn").forEach(btn => {
+          btn.addEventListener("click", () => deleteRecord(btn.dataset.id));
+        });
+      }
+    }
+
+    // 실시간 반감기 꺾은선 그래프
+    function renderChart(nowMs) {
+      const dark = isDarkMode();
+      const textColor = dark ? "#94a3b8" : "#64748b";
+      const gridColor = dark ? "#1e293b" : "#f1f5f9";
+
+      const labels = [];
+      const dataPoints = [];
+      const thresholdPoints = [];
+
+      for (let h = -2; h <= 14; h++) {
+        const t = nowMs + h * 60 * 60 * 1000;
+        const d = new Date(t);
+        labels.push(h === 0 ? "지금" : `${String(d.getHours()).padStart(2, '0')}시`);
+        dataPoints.push(Number(calcCaffeineAt(records, t).toFixed(1)));
+        thresholdPoints.push(SLEEP_THRESHOLD_MG);
+      }
+
+      const ctx = el("caffeineChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "체내 카페인 (mg)",
+              data: dataPoints,
+              borderColor: dark ? "#818cf8" : "#4f46e5",
+              backgroundColor: dark ? "rgba(129, 140, 248, 0.16)" : "rgba(79, 70, 229, 0.12)",
+              fill: true,
+              tension: 0.35,
+              pointRadius: (c) => (c.dataIndex === 2 ? 6 : 2.5),
+              pointBackgroundColor: (c) => (c.dataIndex === 2 ? "#4f46e5" : "#818cf8")
+            },
+            {
+              label: "수면 방해 기준 (50mg)",
+              data: thresholdPoints,
+              borderColor: "#f43f5e",
+              borderDash: [5, 5],
+              borderWidth: 1.5,
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: textColor, boxWidth: 12, font: { size: 11 } } }
+          },
+          scales: {
+            y: { beginAtZero: true, suggestedMax: 150, ticks: { color: textColor }, grid: { color: gridColor } },
+            x: { ticks: { color: textColor }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // [NEW] 최근 7일 누적 리포트 계산 & 막대 그래프 렌더링
+    function renderWeeklyReport(dailyLimit) {
+      const dark = isDarkMode();
+      const textColor = dark ? "#94a3b8" : "#64748b";
+      const gridColor = dark ? "#1e293b" : "#f1f5f9";
+
+      const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
+      const labels = [];
+      const dailyTotals = [];
+      const barColors = [];
+      const limitLine = [];
+
+      // 최근 7일 날짜별 집계 (6일 전 ~ 오늘)
+      const now = new Date();
+      const sevenDaysAgoMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const dateStr = d.toDateString();
+        labels.push(i === 0 ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}(${dayNames[d.getDay()]})`);
+
+        const sum = records
+          .filter(r => new Date(r.timestamp).toDateString() === dateStr)
+          .reduce((acc, r) => acc + r.caffeine, 0);
+
+        dailyTotals.push(Math.round(sum));
+        limitLine.push(dailyLimit);
+
+        // 권고량 초과 시 붉은색, 주의 시 주황색, 안전 시 인디고색
+        if (sum > dailyLimit) {
+          barColors.push("rgba(244, 63, 94, 0.85)");
+        } else if (sum >= dailyLimit * 0.7) {
+          barColors.push("rgba(245, 158, 11, 0.85)");
+        } else {
+          barColors.push(dark ? "rgba(129, 140, 248, 0.85)" : "rgba(79, 70, 229, 0.85)");
+        }
+      }
+
+      const weekTotal = dailyTotals.reduce((a, b) => a + b, 0);
+      const weekAvg = Math.round(weekTotal / 7);
+      const overDays = dailyTotals.filter(v => v > dailyLimit).length;
+
+      el("weekTotal").textContent = weekTotal.toLocaleString();
+      el("weekAvg").textContent = weekAvg;
+      el("weekOverDays").textContent = overDays;
+
+      // 최근 7일 내 최다 섭취 음료 분석
+      const recentWeekRecords = records.filter(r => r.timestamp >= sevenDaysAgoMs);
+      const drinkCounts = {};
+      recentWeekRecords.forEach(r => {
+        drinkCounts[r.name] = (drinkCounts[r.name] || 0) + 1;
+      });
+      const topDrinkEntry = Object.entries(drinkCounts).sort((a, b) => b[1] - a[1])[0];
+
+      // 자동 피드백 문구 생성
+      const fbTitle = el("weeklyFeedbackTitle");
+      const fbDesc = el("weeklyFeedbackDesc");
+      if (recentWeekRecords.length === 0) {
+        fbTitle.textContent = "💡 주간 리포트 분석 대기 중";
+        fbDesc.textContent = "최근 7일간의 기록이 쌓이면 시험 기간 섭취 패턴과 최다 섭취 음료를 분석해 드립니다.";
+      } else {
+        const topText = topDrinkEntry ? `가장 자주 마신 음료는 '${topDrinkEntry[0]}'(${topDrinkEntry[1]}회)입니다. ` : "";
+        if (overDays >= 3 || weekAvg > dailyLimit) {
+          fbTitle.textContent = "🚨 카페인 의존 주의 단계";
+          fbDesc.textContent = `${topText}최근 일주일 중 ${overDays}일이나 권고량(${dailyLimit}mg)을 넘겼습니다. 수면의 질 저하와 만성 피로 악순환이 올 수 있으니 오후 2시 이후에는 디카페인이나 물로 대체해 보세요.`;
+        } else if (overDays >= 1) {
+          fbTitle.textContent = "⚠️ 간헐적 과다 섭취 주의";
+          fbDesc.textContent = `${topText}주간 평균(${weekAvg}mg)은 양호하지만 권고량을 넘긴 날이 ${overDays}일 있습니다. 시험 전날 밤샘용 고카페인 음료 연달아 마시기를 피하는 것이 집중력 유지에 유리합니다.`;
+        } else {
+          fbTitle.textContent = "✅ 매우 건강한 카페인 관리!";
+          fbDesc.textContent = `${topText}최근 7일 동안 하루도 권고량(${dailyLimit}mg)을 넘기지 않고 안정적으로 관리하고 있습니다.`;
+        }
+      }
+
+      // 7일 막대 + 기준선 혼합 그래프
+      const ctx = el("weeklyChart").getContext("2d");
+      if (weeklyChartInstance) weeklyChartInstance.destroy();
+
+      weeklyChartInstance = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              type: "bar",
+              label: "일별 섭취량 (mg)",
+              data: dailyTotals,
+              backgroundColor: barColors,
+              borderRadius: 6,
+              maxBarThickness: 28
+            },
+            {
+              type: "line",
+              label: `일일 권고량 (${dailyLimit}mg)`,
+              data: limitLine,
+              borderColor: "#f43f5e",
+              borderDash: [4, 4],
+              borderWidth: 1.5,
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: textColor, boxWidth: 12, font: { size: 11 } } }
+          },
+          scales: {
+            y: { beginAtZero: true, suggestedMax: Math.max(dailyLimit + 50, 200), ticks: { color: textColor }, grid: { color: gridColor } },
+            x: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 데이터 저장소 (Firebase 연동 vs 로컬 체험 모드)
+    // =========================================================================
+    async function loadUserData() {
+      if (isDemoMode || !currentUser) {
+        userWeight = Number(localStorage.getItem("cm_weight")) || 60;
+        records = JSON.parse(localStorage.getItem("cm_records") || "[]");
+        records.sort((a, b) => b.timestamp - a.timestamp);
+        renderAll();
+        return;
+      }
+
+      const userSnap = await getDoc(doc(db, "users", currentUser.uid));
+      userWeight = userSnap.exists() && userSnap.data().weight ? userSnap.data().weight : 60;
+
+      // 7일 리포트 정확도를 위해 최근 150개 기록 조회
+      const q = query(
+        collection(db, "users", currentUser.uid, "records"),
+        orderBy("timestamp", "desc"),
+        limit(150)
+      );
+      const snap = await getDocs(q);
+      records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderAll();
+    }
+
+    async function addRecord(newRec) {
+      if (isDemoMode || !currentUser) {
+        if (!isDemoMode && !currentUser) {
+          alert("구글 로그인을 먼저 하면 내 계정에 기록이 영구 저장됩니다! (현재는 이 기기에만 임시 저장됩니다)");
+        }
+        const localRec = { id: String(Date.now()), ...newRec };
+        records.unshift(localRec);
+        records.sort((a, b) => b.timestamp - a.timestamp);
+        localStorage.setItem("cm_records", JSON.stringify(records));
+        renderAll();
+        return;
+      }
+
+      const docRef = await addDoc(collection(db, "users", currentUser.uid, "records"), newRec);
+      records.unshift({ id: docRef.id, ...newRec });
+      records.sort((a, b) => b.timestamp - a.timestamp);
+      renderAll();
+    }
+
+    async function deleteRecord(id) {
+      if (isDemoMode || !currentUser) {
+        records = records.filter(r => r.id !== id);
+        localStorage.setItem("cm_records", JSON.stringify(records));
+        renderAll();
+        return;
+      }
+
+      await deleteDoc(doc(db, "users", currentUser.uid, "records", id));
+      records = records.filter(r => r.id !== id);
+      renderAll();
+    }
+
+    async function saveWeight() {
+      const val = Number(el("weightInput").value);
+      if (!val || val < 20 || val > 200) return alert("올바른 체중을 입력해 주세요.");
+      userWeight = val;
+
+      if (isDemoMode || !currentUser) {
+        localStorage.setItem("cm_weight", String(userWeight));
+      } else {
+        await setDoc(doc(db, "users", currentUser.uid), { weight: userWeight }, { merge: true });
+      }
+      renderAll();
+      alert("체중이 저장되어 일일 권고량과 주간 리포트 기준선이 업데이트되었습니다.");
+    }
+
+    el("saveWeightBtn").addEventListener("click", saveWeight);
+
+    el("addDrinkForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const val = el("drinkSelect").value;
+      const timeVal = el("drinkTimeInput").value;
+      const timestamp = new Date(timeVal).getTime();
+
+      let rec;
+      if (val === "custom") {
+        const name = el("customName").value.trim();
+        const caffeine = Number(el("customCaffeine").value);
+        const sugar = Number(el("customSugar").value) || 0;
+        if (!name || isNaN(caffeine) || caffeine < 0) {
+          return alert("음료 이름과 카페인 함량(mg)을 정확히 입력해 주세요.");
+        }
+        rec = { name, caffeine, sugar, taurine: 0, timestamp };
+        el("customName").value = "";
+        el("customCaffeine").value = "";
+        el("customSugar").value = "";
+      } else {
+        const drink = DRINKS_DB.find(d => d.id === val);
+        rec = { name: drink.name, caffeine: drink.caffeine, sugar: drink.sugar, taurine: drink.taurine, timestamp };
+      }
+
+      await addRecord(rec);
+      el("drinkTimeInput").value = getNowLocalInputStr();
+    });
+
+    function initApp() {
+      updateThemeIcon();
+      initDrinkSelect();
+      el("drinkTimeInput").value = getNowLocalInputStr();
+
+      if (isDemoMode) {
+        el("demoBanner").classList.remove("hidden");
+        el("loginBtn").addEventListener("click", () => {
+          alert("코드 상단의 firebaseConfig에 본인 Firebase 키를 입력하고 웹에 배포하면 구글 로그인이 작동합니다!");
+        });
+        loadUserData();
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+
+        el("loginBtn").addEventListener("click", async () => {
+          try {
+            await signInWithPopup(auth, provider);
+          } catch (err) {
+            console.error(err);
+            alert("로그인 오류: 배포된 도메인이 Firebase Authentication > 설정 > 승인된 도메인에 등록되어 있는지 확인하세요.");
+          }
+        });
+
+        el("logoutBtn").addEventListener("click", () => signOut(auth));
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (user) {
+            el("loginBtn").classList.add("hidden");
+            el("userInfo").classList.remove("hidden");
+            el("userPhoto").src = user.photoURL || "";
+            el("userName").textContent = user.displayName || "사용자";
+          } else {
+            el("loginBtn").classList.remove("hidden");
+            el("userInfo").classList.add("hidden");
+          }
+          loadUserData();
+        });
+      } catch (err) {
+        console.error("Firebase 초기화 실패:", err);
+        loadUserData();
+      }
+    }
+
+    initApp();
+    setInterval(renderAll, 60000);
+  </script>
+</body>
+</html>
